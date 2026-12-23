@@ -5,6 +5,139 @@
 
 set -euo pipefail
 
+ARGUMENTS_FILE=".claude/ralph-loop.arguments"
+
+# Parse command text without evaluating it as shell syntax. Quotes and
+# backslashes only group or escape characters; expansions and operators stay
+# literal prompt text.
+parse_argument_string() {
+  local input="$1"
+  local token=""
+  local quote=""
+  local char
+  local token_started=0
+  local escaped=0
+  local i
+
+  PARSED_ARGUMENTS=()
+
+  for ((i = 0; i < ${#input}; i++)); do
+    char="${input:i:1}"
+
+    if [[ $escaped -eq 1 ]]; then
+      token+="$char"
+      token_started=1
+      escaped=0
+      continue
+    fi
+
+    if [[ "$quote" == "'" ]]; then
+      if [[ "$char" == "'" ]]; then
+        quote=""
+      else
+        token+="$char"
+      fi
+      continue
+    fi
+
+    if [[ "$quote" == '"' ]]; then
+      case "$char" in
+        '"') quote="" ;;
+        \\)
+          case "${input:i+1:1}" in
+            '"'|'$'|'`'|\\) escaped=1 ;;
+            *) token+="\\" ;;
+          esac
+          ;;
+        *) token+="$char" ;;
+      esac
+      continue
+    fi
+
+    case "$char" in
+      "'")
+        quote="'"
+        token_started=1
+        ;;
+      '"')
+        quote='"'
+        token_started=1
+        ;;
+      \\)
+        escaped=1
+        token_started=1
+        ;;
+      *)
+        if [[ "$char" =~ [[:space:]] ]]; then
+          if [[ $token_started -eq 1 ]]; then
+            PARSED_ARGUMENTS+=("$token")
+            token=""
+            token_started=0
+          fi
+        else
+          token+="$char"
+          token_started=1
+        fi
+        ;;
+    esac
+  done
+
+  if [[ $escaped -eq 1 ]]; then
+    echo "❌ Error: trailing backslash in Ralph loop arguments" >&2
+    return 1
+  fi
+
+  if [[ -n "$quote" ]]; then
+    echo "❌ Error: unmatched $quote quote in Ralph loop arguments" >&2
+    return 1
+  fi
+
+  if [[ $token_started -eq 1 ]]; then
+    PARSED_ARGUMENTS+=("$token")
+  fi
+}
+
+# The slash command uses a structured file write so raw command arguments are
+# never substituted into executable shell text.
+if [[ "${1:-}" == "--prepare-arguments-file" ]]; then
+  if [[ $# -ne 1 ]]; then
+    echo "❌ Error: --prepare-arguments-file does not accept arguments" >&2
+    exit 1
+  fi
+
+  mkdir -p .claude
+  if [[ -e "$ARGUMENTS_FILE" ]] || [[ -L "$ARGUMENTS_FILE" ]]; then
+    echo "❌ Error: Ralph loop argument staging file already exists: $ARGUMENTS_FILE" >&2
+    echo "   Remove it only if no other Ralph setup is in progress." >&2
+    exit 1
+  fi
+
+  if ! (umask 077; set -o noclobber; : > "$ARGUMENTS_FILE") 2>/dev/null; then
+    echo "❌ Error: Could not securely create Ralph loop argument staging file" >&2
+    exit 1
+  fi
+
+  echo "Ralph loop argument staging file is ready."
+  exit 0
+fi
+
+if [[ "${1:-}" == "--consume-arguments-file" ]]; then
+  if [[ $# -ne 1 ]]; then
+    echo "❌ Error: --consume-arguments-file does not accept arguments" >&2
+    exit 1
+  fi
+
+  if [[ ! -f "$ARGUMENTS_FILE" ]] || [[ -L "$ARGUMENTS_FILE" ]] || [[ ! -O "$ARGUMENTS_FILE" ]]; then
+    echo "❌ Error: Ralph loop argument staging file is missing or unsafe" >&2
+    exit 1
+  fi
+
+  RAW_ARGUMENTS=$(<"$ARGUMENTS_FILE")
+  rm -- "$ARGUMENTS_FILE"
+  parse_argument_string "$RAW_ARGUMENTS"
+  set -- "${PARSED_ARGUMENTS[@]}"
+fi
+
 # Parse arguments
 PROMPT_PARTS=()
 MAX_ITERATIONS=0
