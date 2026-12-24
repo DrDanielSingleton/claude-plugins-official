@@ -1,6 +1,19 @@
 {
-  "description": "Ralph Loop plugin stop hook for self-referential loops",
+  "description": "Ralph Loop command setup and stop hooks for self-referential loops",
   "hooks": {
+    "UserPromptExpansion": [
+      {
+        "matcher": "^ralph-loop:ralph-loop$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/setup-ralph-loop.sh\" --user-prompt-expansion",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

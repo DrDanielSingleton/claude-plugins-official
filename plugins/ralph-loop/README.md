@@ -34,6 +34,8 @@ This creates a **self-referential feedback loop** where:
 
 ## Quick Start
 
+Ralph Loop requires a Claude Code version with synchronous `UserPromptExpansion` hooks and plugin hooks enabled. The plugin scopes that hook to its namespaced `ralph-loop:ralph-loop` command, parses Claude Code's JSON input as data, and blocks the command if setup fails. If Claude Code reports that this hook is unsupported or disabled, update Claude Code or enable plugin hooks before retrying.
+
 ```bash
 /ralph-loop "Build a REST API for todos. Requirements: CRUD operations, input validation, tests. Output <promise>COMPLETE</promise> when done." --completion-promise "COMPLETE" --max-iterations 50
 ```
